@@ -4,11 +4,37 @@ Web API для подписки на изменение цены квартир�
 
 ## Требования
 
+**Для запуска в Docker (основной способ):**
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+
+**Для локальной разработки:**
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Visual Studio 2022 (17.8+) с workload «ASP.NET и веб-разработка»
-- Docker Desktop — для контейнерного запуска
 
 ## Запуск
+
+### Docker (основной способ)
+
+Для развертывания достаточно Docker Desktop - .NET SDK на машине не нужен.
+
+```bash
+docker compose up --build
+```
+
+- API: `http://localhost:8080`
+- Swagger: `http://localhost:8080/swagger`
+- Остановка: `Ctrl+C`, затем при необходимости `docker compose down`
+
+Параметры по умолчанию заданы в `docker-compose.yml`:
+
+| Параметр | Значение |
+| --- | --- |
+| Порт | `8080` |
+| БД | SQLite в volume `data` (`/app/data/subscriptions.db`) |
+| `Email__Mode` | `Log` (уведомления в лог контейнера) |
+| `PriceWatch__IntervalSeconds` | `300` |
+
+Логи: `docker compose logs -f api`
 
 ### Visual Studio 2022
 
@@ -25,13 +51,7 @@ cd PrinzipPriceWatcher
 dotnet run
 ```
 
-### Docker
-
-```bash
-docker compose up --build
-```
-
-API: `http://localhost:8080`, Swagger: `http://localhost:8080/swagger`
+Swagger: `http://localhost:5108/swagger`
 
 ## API
 
@@ -62,7 +82,9 @@ API: `http://localhost:8080`, Swagger: `http://localhost:8080/swagger`
 
 Worker на следующем цикле сравнит цену с сайта и отправит уведомление.
 
-## Проверка сценария
+## Проверка сценария (Docker)
+
+После `docker compose up --build`:
 
 ```bash
 curl -X POST http://localhost:8080/api/subscriptions \
