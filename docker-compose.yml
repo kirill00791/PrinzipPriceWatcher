@@ -1,0 +1,17 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - data:/app/data
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Data Source=/app/data/subscriptions.db"
+      Email__Mode: "Log"
+      PriceWatch__IntervalSeconds: "300"
+
+volumes:
+  data:

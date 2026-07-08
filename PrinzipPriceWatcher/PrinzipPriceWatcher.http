@@ -1,0 +1,28 @@
+@PrinzipPriceWatcher_HostAddress = http://localhost:5108
+
+### Create subscription
+POST {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions
+Content-Type: application/json
+
+{
+  "url": "https://prinzip.su/flats/shartashpark/65180/",
+  "email": "user@example.com"
+}
+
+###
+
+### Get subscribed prices
+GET {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/prices
+Accept: application/json
+
+###
+
+### Set test price (replace subscription id)
+POST {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/00000000-0000-0000-0000-000000000000/test-price
+Content-Type: application/json
+
+{
+  "price": 5000000
+}
+
+###
