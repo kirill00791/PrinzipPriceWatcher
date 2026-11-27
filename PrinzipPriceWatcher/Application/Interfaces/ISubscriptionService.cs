@@ -14,7 +14,12 @@ public interface ISubscriptionService
     Task<SubscriptionResponse> CreateAsync(CreateSubscriptionRequest request, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Возвращает последние известные цены по всем подпискам.
+    /// Возвращает подписку по id (email маскирован).
+    /// </summary>
+    Task<SubscriptionResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Возвращает последние известные цены по всем подпискам (email маскирован).
     /// </summary>
     Task<IReadOnlyList<PriceListItem>> GetPricesAsync(CancellationToken cancellationToken);
 

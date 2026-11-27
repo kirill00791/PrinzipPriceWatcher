@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using PrinzipPriceWatcher.Api.Filters;
 using PrinzipPriceWatcher.Application.Dtos;
 using PrinzipPriceWatcher.Application.Interfaces;
 
@@ -12,21 +14,27 @@ namespace PrinzipPriceWatcher.Api.Controllers;
 public class SubscriptionsController(ISubscriptionService subscriptionService) : ControllerBase
 {
     [HttpPost]
+    [EnableRateLimiting("subscriptions")]
     [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<SubscriptionResponse>> Create(
         [FromBody] CreateSubscriptionRequest request,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            var result = await subscriptionService.CreateAsync(request, cancellationToken);
-            return CreatedAtAction(nameof(GetPrices), new { id = result.Id }, result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(CreateProblem(StatusCodes.Status400BadRequest, ex.Message));
-        }
+        var result = await subscriptionService.CreateAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+    }
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SubscriptionResponse>> GetById(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await subscriptionService.GetByIdAsync(id, cancellationToken);
+        return Ok(result);
     }
 
     [HttpGet("prices")]
@@ -38,6 +46,8 @@ public class SubscriptionsController(ISubscriptionService subscriptionService) :
     }
 
     [HttpPost("{id:guid}/test-price")]
+    [DevelopmentOnly]
+    [EnableRateLimiting("subscriptions")]
     [ProducesResponseType(typeof(SubscriptionResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SubscriptionResponse>> SetTestPrice(
@@ -45,26 +55,7 @@ public class SubscriptionsController(ISubscriptionService subscriptionService) :
         [FromBody] SetTestPriceRequest request,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            var result = await subscriptionService.SetTestPriceAsync(id, request.Price, cancellationToken);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(CreateProblem(StatusCodes.Status404NotFound, ex.Message));
-        }
+        var result = await subscriptionService.SetTestPriceAsync(id, request.Price, cancellationToken);
+        return Ok(result);
     }
-
-    private ProblemDetails CreateProblem(int statusCode, string detail) =>
-        new()
-        {
-            Status = statusCode,
-            Title = statusCode switch
-            {
-                StatusCodes.Status404NotFound => "Subscription not found",
-                _ => "Bad request"
-            },
-            Detail = detail
-        };
 }

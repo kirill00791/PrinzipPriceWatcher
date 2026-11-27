@@ -12,6 +12,13 @@ services:
       ConnectionStrings__Default: "Data Source=/app/data/subscriptions.db"
       Email__Mode: "Log"
       PriceWatch__IntervalSeconds: "300"
+      PriceWatch__DelayBetweenRequestsMs: "1000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
 volumes:
   data:

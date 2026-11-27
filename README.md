@@ -1,63 +1,67 @@
 # PrinzipPriceWatcher
 
-Web API для подписки на изменение цены квартиры на [prinzip.su](https://prinzip.su). Подписки хранятся в SQLite, цены проверяются фоновым worker'ом, при изменении отправляется email.
+> **Demo / pet project** for a resume portfolio — local personal use, not a production SaaS.
+> Monitors apartment listing prices on [prinzip.su](https://prinzip.su) for personal notifications only. Respect the site’s terms of use; default poll interval is polite (5 minutes + delay between requests).
 
-## Требования
+Web API: subscribe to a flat URL, store subscriptions in SQLite, check prices with a background worker, send email (or log) when the price changes.
 
-**Для запуска в Docker (основной способ):**
+## Stack
+
+- .NET 8 / ASP.NET Core Web API
+- EF Core + SQLite
+- BackgroundService worker
+- HtmlAgilityPack scraping, MailKit SMTP
+- xUnit tests + GitHub Actions CI
+- Docker (non-root)
+
+## Requirements
+
+**Docker (recommended):**
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
-**Для локальной разработки:**
+**Local development:**
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Visual Studio 2022 (17.8+) с workload «ASP.NET и веб-разработка»
+- Visual Studio 2022 (17.8+) with ASP.NET workload, or CLI
 
-## Запуск
+## Run
 
-### Docker (основной способ)
-
-Для развертывания достаточно Docker Desktop - .NET SDK на машине не нужен.
+### Docker
 
 ```bash
 docker compose up --build
 ```
 
-- API: `http://localhost:8080`
-- Swagger: `http://localhost:8080/swagger`
-- Остановка: `Ctrl+C`, затем при необходимости `docker compose down`
-
-Параметры по умолчанию заданы в `docker-compose.yml`:
-
-| Параметр | Значение |
+| | |
 | --- | --- |
-| Порт | `8080` |
-| БД | SQLite в volume `data` (`/app/data/subscriptions.db`) |
-| `Email__Mode` | `Log` (уведомления в лог контейнера) |
-| `PriceWatch__IntervalSeconds` | `300` |
+| API | `http://localhost:8080` |
+| Health | `http://localhost:8080/health` |
+| Swagger | disabled in Production (compose) |
+| DB | SQLite volume `data` → `/app/data/subscriptions.db` |
+| Email | `Log` mode (no real SMTP) |
+| Interval | 300s, 1s delay between listing requests |
 
-Логи: `docker compose logs -f api`
+Logs: `docker compose logs -f api`
 
-### Visual Studio 2022
-
-1. Открыть `PrinzipPriceWatcher.sln`
-2. Профиль запуска: **http**
-3. **F5** → Swagger: `http://localhost:5108/swagger`
-
-Для HTTP-запросов из IDE можно использовать `PrinzipPriceWatcher/PrinzipPriceWatcher.http`.
-
-### CLI
+### Visual Studio / CLI
 
 ```bash
 cd PrinzipPriceWatcher
 dotnet run
 ```
 
-Swagger: `http://localhost:5108/swagger`
+- API: `http://localhost:5108`
+- Swagger (Development only): `http://localhost:5108/swagger`
+- Worker interval: 30s in Development
+
+```bash
+dotnet test
+```
 
 ## API
 
 ### POST `/api/subscriptions`
 
-Подписка на изменение цены.
+Create a subscription (rate-limited). Response includes the full email you submitted.
 
 ```json
 {
@@ -66,85 +70,48 @@ Swagger: `http://localhost:5108/swagger`
 }
 ```
 
-Ответ `201`: `id`, `url`, `email`, `lastKnownPrice`, `createdAt`.
+- URL must be **HTTPS** on `prinzip.su` / `www.prinzip.su` with `/flats/` in the path.
+- Same URL + email returns the existing subscription (idempotent).
+
+### GET `/api/subscriptions/{id}`
+
+Subscription by id. **Email is masked** (`u***@example.com`).
 
 ### GET `/api/subscriptions/prices`
 
-Список подписок с последней известной ценой и ссылкой на объявление.
+All subscriptions with last known price. **Emails are masked**.
 
 ### POST `/api/subscriptions/{id}/test-price`
 
-Изменяет сохранённую цену для проверки worker и email-уведомлений.
+**Development only** (404 in Production). Mutates stored price so the next worker cycle can trigger a notification.
 
 ```json
 { "price": 5000000 }
 ```
 
-Worker на следующем цикле сравнит цену с сайта и отправит уведомление.
+### GET `/health`
 
-## Проверка сценария (Docker)
+Liveness / DB health check.
 
-После `docker compose up --build`:
+## Demo scenario (local Development)
 
 ```bash
-curl -X POST http://localhost:8080/api/subscriptions \
+curl -X POST http://localhost:5108/api/subscriptions \
   -H "Content-Type: application/json" \
   -d "{\"url\":\"https://prinzip.su/flats/shartashpark/65180/\",\"email\":\"test@example.com\"}"
 
-curl -X POST http://localhost:8080/api/subscriptions/{id}/test-price \
+curl -X POST http://localhost:5108/api/subscriptions/{id}/test-price \
   -H "Content-Type: application/json" \
   -d "{\"price\":5000000}"
-
-docker compose logs -f api
 ```
 
-Интервал worker: 300 сек в Docker, 30 сек локально в Development.
+## Email
 
-## Email-уведомления
+Default `Email:Mode = Log` — no real mail; notification text goes to logs.
 
-По умолчанию `Email:Mode = "Log"` — **реальные письма не отправляются**. Содержимое уведомления пишется в лог приложения. Это удобно для проверки логики без настройки почты:
+### SMTP
 
-- **Visual Studio 2022** — окно *View → Output*, источник `PrinzipPriceWatcher`
-- **CLI / Docker** — `docker compose logs -f api` или консоль `dotnet run`
-
-Пример записи в логе:
-
-```
-Price change email to user@example.com. Url: https://prinzip.su/... Old price: 5000000. New price: 4454000
-```
-
-### Реальная отправка (SMTP)
-
-Если указать рабочие SMTP-учётные данные и переключить режим на `Smtp`, письмо **придёт на email из подписки**.
-
-В `appsettings.json`:
-
-```json
-"Email": {
-  "Mode": "Smtp",
-  "FromAddress": "noreply@example.com",
-  "FromName": "Prinzip Price Watcher",
-  "SmtpHost": "smtp.example.com",
-  "SmtpPort": 587,
-  "UseSsl": true
-}
-```
-
-Логин и пароль лучше не хранить в репозитории. В Visual Studio: ПКМ по проекту → *Manage User Secrets*:
-
-```json
-{
-  "Email": {
-    "Mode": "Smtp",
-    "Username": "your-login@example.com",
-    "Password": "your-app-password"
-  }
-}
-```
-
-User Secrets перекрывают `appsettings.json`. После изменений — перезапуск приложения.
-
-Через переменные окружения (Docker):
+Use User Secrets or environment variables (never commit passwords):
 
 ```bash
 Email__Mode=Smtp
@@ -155,42 +122,28 @@ Email__Username=your-login@example.com
 Email__Password=your-app-password
 ```
 
-## Переменные окружения
+Visual Studio: project → *Manage User Secrets*.
 
-Параметры из `appsettings.json` можно переопределить через переменные окружения.  
-В Docker и .NET используется двойное подчёркивание `__` вместо вложенных секций (`Email:SmtpHost` → `Email__SmtpHost`).
+## Configuration
 
-### База данных
-
-| Переменная | Описание | По умолчанию |
+| Variable | Default | Notes |
 | --- | --- | --- |
-| `ConnectionStrings__Default` | Путь к файлу SQLite | `Data Source=data/subscriptions.db` |
+| `ConnectionStrings__Default` | `Data Source=data/subscriptions.db` | SQLite |
+| `Email__Mode` | `Log` | `Log` or `Smtp` |
+| `Email__SmtpHost` / `Port` / `UseSsl` | localhost / 1025 / false | |
+| `Email__Username` / `Password` | unset | secrets only |
+| `PriceWatch__IntervalSeconds` | `300` (Dev: `30`) | min effective 10 |
+| `PriceWatch__DelayBetweenRequestsMs` | `1000` | politeness between URLs |
 
-### Email
-
-| Переменная | Описание | По умолчанию |
-| --- | --- | --- |
-| `Email__Mode` | Режим отправки: `Log` (в лог) или `Smtp` (реальная почта) | `Log` |
-| `Email__FromAddress` | Адрес отправителя | `noreply@prinzip-price-watcher.local` |
-| `Email__FromName` | Имя отправителя | `Prinzip Price Watcher` |
-| `Email__SmtpHost` | SMTP-сервер | `localhost` |
-| `Email__SmtpPort` | Порт SMTP | `1025` |
-| `Email__UseSsl` | Использовать TLS | `false` |
-| `Email__Username` | Логин SMTP | не задан |
-| `Email__Password` | Пароль SMTP | не задан |
-
-### Мониторинг цен
-
-| Переменная | Описание | По умолчанию |
-| --- | --- | --- |
-| `PriceWatch__IntervalSeconds` | Интервал проверки цен, секунды | `300` (в Development — `30`) |
-
-## Структура
+## Project layout
 
 ```
-Domain/          — сущности
-Application/     — интерфейсы, DTO, бизнес-логика
-Infrastructure/  — БД, парсинг, email, фоновый worker
-Api/             — HTTP-контроллеры
+Domain/          — entities
+Application/     — interfaces, DTOs, services (no EF)
+Infrastructure/  — EF, parsing, email, worker
+Api/             — controllers, filters, exception handling
 ```
 
+## License
+
+MIT — see [LICENSE](LICENSE).

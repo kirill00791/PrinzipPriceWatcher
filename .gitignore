@@ -15,10 +15,24 @@ out/
 *.db-wal
 data/
 
-## Secrets
+## Secrets / local config
+.env
+.env.*
+!.env.example
 appsettings.*.local.json
+appsettings.Production.json
 secrets.json
+*.pem
+*.pfx
+*.key
+credentials*
 
 ## OS
 Thumbs.db
 .DS_Store
+
+## Test / coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml

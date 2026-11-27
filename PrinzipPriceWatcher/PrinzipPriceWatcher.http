@@ -11,18 +11,29 @@ Content-Type: application/json
 
 ###
 
-### Get subscribed prices
+### Get subscription by id (email masked)
+GET {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/00000000-0000-0000-0000-000000000000
+Accept: application/json
+
+###
+
+### Get subscribed prices (emails masked)
 GET {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/prices
 Accept: application/json
 
 ###
 
-### Set test price (replace subscription id)
+### Set test price — Development only (replace subscription id)
 POST {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/00000000-0000-0000-0000-000000000000/test-price
 Content-Type: application/json
 
 {
   "price": 5000000
 }
+
+###
+
+### Health
+GET {{PrinzipPriceWatcher_HostAddress}}/health
 
 ###

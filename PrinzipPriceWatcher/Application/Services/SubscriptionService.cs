@@ -1,35 +1,33 @@
-using Microsoft.EntityFrameworkCore;
 using PrinzipPriceWatcher.Application.Dtos;
 using PrinzipPriceWatcher.Application.Interfaces;
 using PrinzipPriceWatcher.Domain.Entities;
-using PrinzipPriceWatcher.Infrastructure.Persistence;
 
 namespace PrinzipPriceWatcher.Application.Services;
 
 /// <summary>
-/// Реализация операций подписки: валидация URL, сохранение в БД, получение начальной цены.
+/// Реализация операций подписки: валидация URL, сохранение, получение начальной цены.
 /// </summary>
 public class SubscriptionService(
-    AppDbContext dbContext,
+    ISubscriptionRepository repository,
     IPriceProvider priceProvider) : ISubscriptionService
 {
     public async Task<SubscriptionResponse> CreateAsync(
         CreateSubscriptionRequest request,
         CancellationToken cancellationToken)
     {
-        var normalizedUrl = NormalizeUrl(request.Url);
-        ValidatePrinzipUrl(normalizedUrl);
+        var normalizedUrl = PrinzipUrl.Normalize(request.Url);
+        PrinzipUrl.Validate(normalizedUrl);
 
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
-        var existing = await dbContext.Subscriptions
-            .FirstOrDefaultAsync(
-                s => s.Url == normalizedUrl && s.Email == normalizedEmail,
-                cancellationToken);
+        var existing = await repository.FindByUrlAndEmailAsync(
+            normalizedUrl,
+            normalizedEmail,
+            cancellationToken);
 
         if (existing is not null)
         {
-            return Map(existing);
+            return Map(existing, maskEmail: false);
         }
 
         var price = await priceProvider.GetPriceAsync(normalizedUrl, cancellationToken);
@@ -44,24 +42,32 @@ public class SubscriptionService(
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        dbContext.Subscriptions.Add(subscription);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.AddAsync(subscription, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
 
-        return Map(subscription);
+        return Map(subscription, maskEmail: false);
+    }
+
+    public async Task<SubscriptionResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var subscription = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException($"Subscription '{id}' was not found.");
+
+        return Map(subscription, maskEmail: true);
     }
 
     public async Task<IReadOnlyList<PriceListItem>> GetPricesAsync(CancellationToken cancellationToken)
     {
-        return await dbContext.Subscriptions
-            .AsNoTracking()
-            .OrderBy(s => s.Id)
+        var subscriptions = await repository.ListAsync(cancellationToken);
+
+        return subscriptions
             .Select(s => new PriceListItem(
                 s.Id,
                 s.Url,
-                s.Email,
+                EmailMasker.Mask(s.Email),
                 s.LastKnownPrice,
                 s.LastCheckedAt))
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 
     public async Task<SubscriptionResponse> SetTestPriceAsync(
@@ -69,50 +75,20 @@ public class SubscriptionService(
         decimal price,
         CancellationToken cancellationToken)
     {
-        var subscription = await dbContext.Subscriptions
-            .FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
+        var subscription = await repository.GetByIdAsync(id, cancellationToken)
             ?? throw new KeyNotFoundException($"Subscription '{id}' was not found.");
 
         subscription.LastKnownPrice = price;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
 
-        return Map(subscription);
+        return Map(subscription, maskEmail: false);
     }
 
-    private static SubscriptionResponse Map(Subscription subscription) =>
+    private static SubscriptionResponse Map(Subscription subscription, bool maskEmail) =>
         new(
             subscription.Id,
             subscription.Url,
-            subscription.Email,
+            maskEmail ? EmailMasker.Mask(subscription.Email) : subscription.Email,
             subscription.LastKnownPrice,
             subscription.CreatedAt);
-
-    private static string NormalizeUrl(string url)
-    {
-        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
-        {
-            throw new ArgumentException("Invalid apartment URL.");
-        }
-
-        return uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/";
-    }
-
-    private static void ValidatePrinzipUrl(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            throw new ArgumentException("Invalid apartment URL.");
-        }
-
-        if (!uri.Host.Equals("prinzip.su", StringComparison.OrdinalIgnoreCase)
-            && !uri.Host.Equals("www.prinzip.su", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("URL must point to prinzip.su.");
-        }
-
-        if (!uri.AbsolutePath.Contains("/flats/", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("URL must be an apartment listing on prinzip.su.");
-        }
-    }
 }
