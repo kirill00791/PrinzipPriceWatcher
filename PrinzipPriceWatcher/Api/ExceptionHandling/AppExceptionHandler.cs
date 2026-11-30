@@ -20,9 +20,17 @@ public class AppExceptionHandler(ILogger<AppExceptionHandler> logger) : IExcepti
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred")
         };
 
-        if (statusCode == StatusCodes.Status500InternalServerError)
+        if (statusCode >= StatusCodes.Status500InternalServerError)
         {
             logger.LogError(exception, "Unhandled exception");
+        }
+        else
+        {
+            logger.LogDebug(
+                exception,
+                "Handled {ExceptionType} as {StatusCode}",
+                exception.GetType().Name,
+                statusCode);
         }
 
         httpContext.Response.StatusCode = statusCode;
@@ -31,7 +39,7 @@ public class AppExceptionHandler(ILogger<AppExceptionHandler> logger) : IExcepti
         {
             Status = statusCode,
             Title = title,
-            Detail = statusCode == StatusCodes.Status500InternalServerError
+            Detail = statusCode >= StatusCodes.Status500InternalServerError
                 ? "An unexpected error occurred."
                 : exception.Message
         };

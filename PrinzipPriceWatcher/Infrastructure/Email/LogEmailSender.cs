@@ -14,12 +14,15 @@ public class LogEmailSender(ILogger<LogEmailSender> logger) : IEmailSender
         decimal newPrice,
         CancellationToken cancellationToken)
     {
+        var delta = newPrice - oldPrice;
+
         logger.LogInformation(
-            "Price change email to {Email}. Url: {Url}. Old price: {OldPrice}. New price: {NewPrice}",
+            "Price change email to {Email}. Url: {Url}. Old: {OldPrice}. New: {NewPrice}. Delta: {Delta}",
             email,
             url,
             oldPrice,
-            newPrice);
+            newPrice,
+            delta);
 
         return Task.CompletedTask;
     }

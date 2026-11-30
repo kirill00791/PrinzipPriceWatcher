@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using PrinzipPriceWatcher.Application.Interfaces;
@@ -9,36 +10,66 @@ namespace PrinzipPriceWatcher.Infrastructure.Parsing;
 /// Парсер цены со страницы prinzip.su.
 /// Приоритет: атрибут data-price по id квартиры из URL, затем CSS-класс Card_price, затем текст с ₽.
 /// </summary>
-public partial class PrinzipPriceProvider(IHttpClientFactory httpClientFactory) : IPriceProvider
+public partial class PrinzipPriceProvider(
+    IHttpClientFactory httpClientFactory,
+    ILogger<PrinzipPriceProvider> logger) : IPriceProvider
 {
     private static readonly Regex FlatIdRegex = FlatIdFromUrlRegex();
 
     public async Task<decimal?> GetPriceAsync(string url, CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("Prinzip");
-        using var response = await client.GetAsync(url, cancellationToken);
-        response.EnsureSuccessStatusCode();
 
-        var html = await response.Content.ReadAsStringAsync(cancellationToken);
-        var document = new HtmlDocument();
-        document.LoadHtml(html);
-
-        if (TryGetPriceByFlatId(document, url, out var priceFromAttribute))
+        HttpResponseMessage response;
+        try
         {
-            return priceFromAttribute;
+            response = await client.GetAsync(url, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogWarning(ex, "HTTP request failed for {Url}", url);
+            return null;
         }
 
-        if (TryGetPriceFromCard(document, out var priceFromCard))
+        using (response)
         {
-            return priceFromCard;
-        }
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                logger.LogWarning("Listing not found (404) for {Url}", url);
+                return null;
+            }
 
-        if (TryGetPriceFromText(document, out var priceFromText))
-        {
-            return priceFromText;
-        }
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning(
+                    "Unexpected HTTP {StatusCode} for {Url}",
+                    (int)response.StatusCode,
+                    url);
+                return null;
+            }
 
-        return null;
+            var html = await response.Content.ReadAsStringAsync(cancellationToken);
+            var document = new HtmlDocument();
+            document.LoadHtml(html);
+
+            if (TryGetPriceByFlatId(document, url, out var priceFromAttribute))
+            {
+                return priceFromAttribute;
+            }
+
+            if (TryGetPriceFromCard(document, out var priceFromCard))
+            {
+                return priceFromCard;
+            }
+
+            if (TryGetPriceFromText(document, out var priceFromText))
+            {
+                return priceFromText;
+            }
+
+            logger.LogDebug("Price markers not found in HTML for {Url}", url);
+            return null;
+        }
     }
 
     private static bool TryGetPriceByFlatId(HtmlDocument document, string url, out decimal price)

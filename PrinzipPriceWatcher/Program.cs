@@ -42,6 +42,12 @@ builder.Services.AddHttpClient("Prinzip", client =>
     client.Timeout = TimeSpan.FromSeconds(30);
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
         "PrinzipPriceWatcher/1.0 (personal price monitoring; +https://github.com/kirill00791/PrinzipPriceWatcher)");
+})
+.AddStandardResilienceHandler(options =>
+{
+    options.Retry.MaxRetryAttempts = 3;
+    options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(10);
+    options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(30);
 });
 
 builder.Services.AddScoped<ISubscriptionRepository, EfSubscriptionRepository>();

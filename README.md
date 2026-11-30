@@ -1,5 +1,7 @@
 # PrinzipPriceWatcher
 
+[![CI](https://github.com/kirill00791/PrinzipPriceWatcher/actions/workflows/ci.yml/badge.svg)](https://github.com/kirill00791/PrinzipPriceWatcher/actions/workflows/ci.yml)
+
 > **Demo / pet project** for a resume portfolio — local personal use, not a production SaaS.
 > Monitors apartment listing prices on [prinzip.su](https://prinzip.su) for personal notifications only. Respect the site’s terms of use; default poll interval is polite (5 minutes + delay between requests).
 
@@ -9,8 +11,9 @@ Web API: subscribe to a flat URL, store subscriptions in SQLite, check prices wi
 
 - .NET 8 / ASP.NET Core Web API
 - EF Core + SQLite
-- BackgroundService worker
-- HtmlAgilityPack scraping, MailKit SMTP
+- BackgroundService worker with cycle summary logging
+- HtmlAgilityPack scraping + `HttpClient` resilience (retries)
+- MailKit SMTP
 - xUnit tests + GitHub Actions CI
 - Docker (non-root)
 

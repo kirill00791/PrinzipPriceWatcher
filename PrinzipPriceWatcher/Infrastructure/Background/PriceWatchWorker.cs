@@ -45,6 +45,9 @@ public class PriceWatchWorker(
         var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
 
         var subscriptions = await dbContext.Subscriptions.ToListAsync(cancellationToken);
+        var changed = 0;
+        var unresolved = 0;
+        var failed = 0;
 
         for (var i = 0; i < subscriptions.Count; i++)
         {
@@ -57,7 +60,8 @@ public class PriceWatchWorker(
 
                 if (!currentPrice.HasValue)
                 {
-                    logger.LogWarning("Could not parse price for subscription {SubscriptionId}", subscription.Id);
+                    unresolved++;
+                    logger.LogWarning("Could not resolve price for subscription {SubscriptionId}", subscription.Id);
                 }
                 else if (subscription.LastKnownPrice.HasValue
                     && subscription.LastKnownPrice.Value != currentPrice.Value)
@@ -76,6 +80,7 @@ public class PriceWatchWorker(
                         currentPrice.Value);
 
                     subscription.LastKnownPrice = currentPrice.Value;
+                    changed++;
                 }
                 else
                 {
@@ -84,6 +89,7 @@ public class PriceWatchWorker(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                failed++;
                 logger.LogError(ex, "Failed to check subscription {SubscriptionId}", subscription.Id);
             }
 
@@ -94,5 +100,12 @@ public class PriceWatchWorker(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Price check cycle finished. Total: {Total}, changed: {Changed}, unresolved: {Unresolved}, failed: {Failed}",
+            subscriptions.Count,
+            changed,
+            unresolved,
+            failed);
     }
 }

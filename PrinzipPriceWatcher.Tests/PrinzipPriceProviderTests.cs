@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using PrinzipPriceWatcher.Infrastructure.Parsing;
 
 namespace PrinzipPriceWatcher.Tests;
@@ -72,11 +73,38 @@ public class PrinzipPriceProviderTests
         price.Should().BeNull();
     }
 
-    private static PrinzipPriceProvider CreateProvider(string html)
+    [Fact]
+    public async Task GetPriceAsync_returns_null_on_http_404()
     {
-        var handler = new StubHttpMessageHandler(html);
+        var provider = CreateProvider("<html></html>", HttpStatusCode.NotFound);
+
+        var price = await provider.GetPriceAsync(
+            "https://prinzip.su/flats/demo/gone/999/",
+            CancellationToken.None);
+
+        price.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetPriceAsync_returns_null_on_http_request_failure()
+    {
+        var factory = new StubHttpClientFactory(new FailingHttpMessageHandler());
+        var provider = new PrinzipPriceProvider(factory, NullLogger<PrinzipPriceProvider>.Instance);
+
+        var price = await provider.GetPriceAsync(
+            "https://prinzip.su/flats/demo/down/1/",
+            CancellationToken.None);
+
+        price.Should().BeNull();
+    }
+
+    private static PrinzipPriceProvider CreateProvider(
+        string html,
+        HttpStatusCode statusCode = HttpStatusCode.OK)
+    {
+        var handler = new StubHttpMessageHandler(html, statusCode);
         var factory = new StubHttpClientFactory(handler);
-        return new PrinzipPriceProvider(factory);
+        return new PrinzipPriceProvider(factory, NullLogger<PrinzipPriceProvider>.Instance);
     }
 
     private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
@@ -84,17 +112,25 @@ public class PrinzipPriceProviderTests
         public HttpClient CreateClient(string name) => new(handler) { BaseAddress = new Uri("https://prinzip.su") };
     }
 
-    private sealed class StubHttpMessageHandler(string html) : HttpMessageHandler
+    private sealed class StubHttpMessageHandler(string html, HttpStatusCode statusCode) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            var response = new HttpResponseMessage(statusCode)
             {
                 Content = new StringContent(html, Encoding.UTF8, "text/html")
             };
             return Task.FromResult(response);
         }
+    }
+
+    private sealed class FailingHttpMessageHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            throw new HttpRequestException("Simulated network failure");
     }
 }

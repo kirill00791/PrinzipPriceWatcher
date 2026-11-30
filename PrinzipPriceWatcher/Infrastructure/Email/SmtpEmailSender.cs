@@ -12,6 +12,8 @@ namespace PrinzipPriceWatcher.Infrastructure.Email;
 /// </summary>
 public class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSender
 {
+    private static readonly TimeSpan SmtpTimeout = TimeSpan.FromSeconds(15);
+
     private readonly EmailOptions _options = options.Value;
 
     public async Task SendPriceChangedAsync(
@@ -23,7 +25,7 @@ public class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSender
     {
         var message = BuildMessage(email, url, oldPrice, newPrice);
 
-        using var client = new SmtpClient();
+        using var client = new SmtpClient { Timeout = (int)SmtpTimeout.TotalMilliseconds };
         await client.ConnectAsync(
             _options.SmtpHost,
             _options.SmtpPort,
@@ -41,17 +43,21 @@ public class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSender
 
     private MimeMessage BuildMessage(string email, string url, decimal oldPrice, decimal newPrice)
     {
+        var delta = newPrice - oldPrice;
+        var direction = delta < 0 ? "снижение" : "повышение";
+
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(_options.FromName, _options.FromAddress));
         message.To.Add(MailboxAddress.Parse(email));
-        message.Subject = "Изменилась цена квартиры на prinzip.su";
+        message.Subject = $"Prinzip: {direction} цены ({Math.Abs(delta):N0} ₽)";
 
         message.Body = new TextPart("plain")
         {
             Text =
                 $"Цена изменилась для объявления:\n{url}\n\n" +
                 $"Старая цена: {oldPrice:N0} ₽\n" +
-                $"Новая цена: {newPrice:N0} ₽"
+                $"Новая цена: {newPrice:N0} ₽\n" +
+                $"Изменение: {delta:+#;-#;0} ₽"
         };
 
         return message;
