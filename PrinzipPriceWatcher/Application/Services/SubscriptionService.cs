@@ -70,6 +70,15 @@ public class SubscriptionService(
             .ToList();
     }
 
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var subscription = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException($"Subscription '{id}' was not found.");
+
+        repository.Remove(subscription);
+        await repository.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<SubscriptionResponse> SetTestPriceAsync(
         Guid id,
         decimal price,

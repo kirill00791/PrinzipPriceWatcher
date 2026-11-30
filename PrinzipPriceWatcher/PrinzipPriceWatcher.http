@@ -23,6 +23,11 @@ Accept: application/json
 
 ###
 
+### Delete subscription (replace subscription id)
+DELETE {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/00000000-0000-0000-0000-000000000000
+
+###
+
 ### Set test price — Development only (replace subscription id)
 POST {{PrinzipPriceWatcher_HostAddress}}/api/subscriptions/00000000-0000-0000-0000-000000000000/test-price
 Content-Type: application/json

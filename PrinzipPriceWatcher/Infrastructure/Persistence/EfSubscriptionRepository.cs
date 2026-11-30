@@ -27,6 +27,9 @@ public class EfSubscriptionRepository(AppDbContext dbContext) : ISubscriptionRep
         await dbContext.Subscriptions.AddAsync(subscription, cancellationToken);
     }
 
+    public void Remove(Subscription subscription) =>
+        dbContext.Subscriptions.Remove(subscription);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         dbContext.SaveChangesAsync(cancellationToken);
 }

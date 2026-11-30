@@ -81,6 +81,10 @@ Subscription by id. **Email is masked** (`u***@example.com`).
 
 All subscriptions with last known price. **Emails are masked**.
 
+### DELETE `/api/subscriptions/{id}`
+
+Removes a subscription. `204` on success, `404` if not found.
+
 ### POST `/api/subscriptions/{id}/test-price`
 
 **Development only** (404 in Production). Mutates stored price so the next worker cycle can trigger a notification.

@@ -24,6 +24,11 @@ public interface ISubscriptionService
     Task<IReadOnlyList<PriceListItem>> GetPricesAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// Удаляет подписку по id.
+    /// </summary>
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Устанавливает тестовую цену в подписке для проверки worker и email-уведомлений.
     /// </summary>
     Task<SubscriptionResponse> SetTestPriceAsync(Guid id, decimal price, CancellationToken cancellationToken);

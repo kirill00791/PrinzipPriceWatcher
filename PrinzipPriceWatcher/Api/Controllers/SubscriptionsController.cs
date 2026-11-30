@@ -45,6 +45,15 @@ public class SubscriptionsController(ISubscriptionService subscriptionService) :
         return Ok(result);
     }
 
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await subscriptionService.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{id:guid}/test-price")]
     [DevelopmentOnly]
     [EnableRateLimiting("subscriptions")]

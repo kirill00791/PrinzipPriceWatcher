@@ -18,5 +18,7 @@ public interface ISubscriptionRepository
 
     Task AddAsync(Subscription subscription, CancellationToken cancellationToken);
 
+    void Remove(Subscription subscription);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

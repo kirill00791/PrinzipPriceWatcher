@@ -118,6 +118,26 @@ public class SubscriptionsApiTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Delete_removes_subscription()
+    {
+        var created = await (await CreateSubscriptionAsync("delete-me@example.com"))
+            .Content.ReadFromJsonAsync<SubscriptionResponse>();
+
+        var deleteResponse = await _client.DeleteAsync($"/api/subscriptions/{created!.Id}");
+        deleteResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var getResponse = await _client.GetAsync($"/api/subscriptions/{created.Id}");
+        getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Delete_unknown_id_returns_404()
+    {
+        var response = await _client.DeleteAsync($"/api/subscriptions/{Guid.NewGuid()}");
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Health_returns_healthy()
     {
         var response = await _client.GetAsync("/health");
